@@ -100,3 +100,38 @@ window.vartexSubmitTier=async record=>{
 };
 </script>
 </body></html>
+<script type="module">
+import { getApp } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js';
+import { getFirestore, collection, onSnapshot, doc, deleteDoc } from 'https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js';
+
+const db = getFirestore(getApp());
+let rows = [];
+
+function note(text, type) {
+  const box = document.getElementById('authMessage');
+  box.textContent = text;
+  box.className = 'authnote ' + type;
+}
+
+// Đọc tier liên tục, không bị tắt khi đăng nhập/đăng xuất
+onSnapshot(collection(db, 'tierResults'), snap => {
+  rows = snap.docs.map(d => ({ id: d.id, ...d.data() })).sort((a, b) => a.date - b.date);
+  window.dispatchEvent(new CustomEvent('vartex-tier-data', { detail: rows }));
+}, e => note('Không tải được tier: ' + e.message, 'error'));
+
+// Nút REMOVE: xóa thật trên Firestore (chỉ ADMIN)
+document.addEventListener('click', async e => {
+  const btn = e.target.closest('.del');
+  if (!btn) return;
+  e.stopPropagation();
+  if (document.getElementById('submit').hidden) return note('Chỉ ADMIN mới được xóa.', 'error');
+  const name = btn.closest('.rankcard').querySelector('.rankname').textContent;
+  if (!confirm('Xóa tất cả kết quả của ' + name + '?')) return;
+  const list = rows.filter(r => String(r.ign || '').trim().toLowerCase() === name.toLowerCase());
+  try {
+    await Promise.all(list.map(r => deleteDoc(doc(db, 'tierResults', r.id))));
+    note('Đã xóa ' + name + '.', 'success');
+  } catch (err) {
+    note('Không xóa được: ' + err.message, 'error');
+  }
+}, true);
